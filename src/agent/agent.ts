@@ -6,6 +6,7 @@ export type Identity = { id: string; label: string; pubkey: string; encryptedKey
 export type Policy = { id: string; identityId: string; origin: string; scope: string; relay?: string; maxLifetime: number };
 export type State = { version: 1; profile: string; identities: Identity[]; policies: Policy[]; servicePins: Record<string, string> };
 export type AgentView = { identities: { id: string; label: string; pubkey: string; unlocked: boolean }[]; policies: Policy[] };
+export type AddIdentityResult = AgentView & { addedIdentityId: string };
 export interface Store { read(): Promise<unknown>; write(state: State): Promise<void> }
 export type Approval = { identityId: string; remember: boolean };
 const locked = () => new OvernetError("auth.backend_unavailable", "Unlock your identity in Overnet to continue.");
@@ -66,7 +67,7 @@ export class Agent {
     this.#state = next;
   }
 
-  addIdentity(label: string, password: string, imported = "", importPassword = password): Promise<AgentView> {
+  addIdentity(label: string, password: string, imported = "", importPassword = password): Promise<AddIdentityResult> {
     const generation = this.#generation;
     return this.#serial(async () => {
       if (!text(label.trim(), 80)) throw new OvernetError("protocol.invalid_params", "Choose an identity name (up to 80 characters).");
@@ -80,7 +81,7 @@ export class Agent {
         const record: Identity = { id: crypto.randomUUID(), label: label.trim(), pubkey, encryptedKey: protectKey(key, password) };
         await this.#save({ ...this.#state, identities: [...this.#state.identities, record] });
         if (generation === this.#generation) this.#keys.set(record.id, key.slice());
-        return this.view();
+        return { ...this.view(), addedIdentityId: record.id };
       } finally { key.fill(0); }
     });
   }
