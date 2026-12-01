@@ -1,5 +1,5 @@
 import { api } from '../api.ts';
-import type { AgentView } from '../../agent/agent.ts';
+import type { AddIdentityResult, AgentView } from '../../agent/agent.ts';
 import { object } from '../../protocol/errors.ts';
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const input = (id: string) => $<HTMLInputElement>(id);
@@ -35,11 +35,10 @@ function selected() {
   $('#backup-section').hidden = !identity?.unlocked;
   clearBackup();
 }
-function render(next: AgentView) {
+function render(next: AgentView, preferredIdentityId = select.value) {
   view = next;
-  const previous = select.value;
   select.replaceChildren(...view.identities.map((i) => new Option(i.label, i.id)));
-  if (view.identities.some((i) => i.id === previous)) select.value = previous;
+  if (view.identities.some((i) => i.id === preferredIdentityId)) select.value = preferredIdentityId;
   $('#existing').hidden = !view.identities.length;
   $<HTMLDetailsElement>('#add-section').open = !view.identities.length;
   $('#policies').replaceChildren(...view.policies.map((p) => {
@@ -64,8 +63,9 @@ $('#create-form').addEventListener('submit', (event) => {
     const password = input('#new-password').value;
     if (password !== input('#confirm-password').value) throw new Error('The passphrases do not match.');
     try {
-      render(await request<AgentView>('create', { label: input('#label').value, password,
-        key: $<HTMLTextAreaElement>('#key').value, importPassword: input('#import-password').value }));
+      const result = await request<AddIdentityResult>('create', { label: input('#label').value, password,
+        key: $<HTMLTextAreaElement>('#key').value, importPassword: input('#import-password').value });
+      render(result, result.addedIdentityId);
       $<HTMLFormElement>('#create-form').reset();
       $('#status').textContent = 'Identity saved. Create a backup, then open your application.';
     } finally {
